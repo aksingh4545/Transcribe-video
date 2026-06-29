@@ -327,14 +327,16 @@ function handleTranscriptionComplete(taskData) {
     document.getElementById('download-txt').href = result.txt_path;
     
     // Try to setup Video Player
-    setupVideoPlayer(taskData.task_id, result.vtt_path);
+    setupVideoPlayer(taskData.task_id, taskData.filename, result.vtt_path);
     
     // Render segments
     renderSegments(currentSegments);
 }
 
-function setupVideoPlayer(taskId, vttUrl) {
-    const videoUrl = `/api/video/${taskId}`;
+function setupVideoPlayer(taskId, filename, vttUrl) {
+    // Append the original filename and a cache-buster timestamp so the browser
+    // fetches the media stream fresh and avoids playing any cached silent segments.
+    const videoUrl = `/api/video/${taskId}/${encodeURIComponent(filename)}?t=${Date.now()}`;
 
     // Fully reset the video element — clears any stale src/track from previous runs
     player.pause();
@@ -343,6 +345,18 @@ function setupVideoPlayer(taskId, vttUrl) {
 
     // Set the new source directly on the element (triggers media load)
     player.src = videoUrl;
+
+    // Explicitly unmute and set full volume initially
+    player.muted = false;
+    player.volume = 1.0;
+
+    // Ensure it unmutes and sets volume when play actually starts (overrides browser-level tab muting/gestures)
+    const unmuteOnPlay = () => {
+        player.muted = false;
+        player.volume = 1.0;
+    };
+    player.removeEventListener('play', unmuteOnPlay);
+    player.addEventListener('play', unmuteOnPlay, { once: true });
 
     // Attach the VTT subtitle track
     const track = document.createElement('track');
@@ -433,10 +447,15 @@ function highlightSegment(index) {
     if (activeCard) {
         activeCard.classList.add('active-segment');
         
-        // Scroll into view smoothly
-        activeCard.scrollIntoView({
-            behavior: 'smooth',
-            block: 'nearest'
+        // Scroll only the subtitles list container (leaving the main window and video player static)
+        const container = subtitlesList;
+        const containerRect = container.getBoundingClientRect();
+        const cardRect = activeCard.getBoundingClientRect();
+        const relativeTop = cardRect.top - containerRect.top + container.scrollTop;
+        
+        container.scrollTo({
+            top: relativeTop - (container.clientHeight / 2) + (cardRect.height / 2),
+            behavior: 'smooth'
         });
         
         lastHighlightedIndex = index;

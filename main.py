@@ -445,7 +445,8 @@ def get_subtitles(task_id: str, format: str):
 # Expose videos — Starlette 1.3.1 FileResponse handles Range requests natively.
 # Using content_disposition_type='inline' ensures the browser plays the file instead of downloading it.
 @app.get("/api/video/{task_id}")
-def get_video_stream(task_id: str):
+@app.get("/api/video/{task_id}/{filename}")
+def get_video_stream(task_id: str, filename: Optional[str] = None):
     if task_id not in TASKS:
         raise HTTPException(status_code=404, detail="Task not found")
 
