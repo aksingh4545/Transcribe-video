@@ -1,0 +1,21 @@
+# Virtual environment
+env/
+venv/
+ENV/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+
+# Local configuration and temp uploads
+temp_uploads/
+static/temp_uploads/
+.vscode/
+.idea/
+
+# OS specific files
+.DS_Store
+Thumbs.db

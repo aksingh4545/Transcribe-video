@@ -1,0 +1,11 @@
+env/
+venv/
+__pycache__/
+*.pyc
+temp_uploads/*
+!temp_uploads/.gitkeep
+static/temp_uploads/
+.git/
+.gitignore
+Dockerfile
+.dockerignore

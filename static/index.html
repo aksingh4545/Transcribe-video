@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Whisper GPU Video Transcriber</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="glass-bg-container"></div>
+    
+    <div class="app-container">
+        <!-- Header -->
+        <header>
+            <div class="brand">
+                <i data-lucide="waves" class="logo-icon"></i>
+                <div class="brand-text">
+                    <h1>Whisper<span>CUDA</span></h1>
+                    <p>GPU-Accelerated Video Transcription Tool</p>
+                </div>
+            </div>
+            
+            <!-- GPU Status Badge -->
+            <div id="gpu-badge" class="gpu-status-card loading">
+                <div class="status-indicator">
+                    <span class="pulse-dot"></span>
+                </div>
+                <div class="gpu-details">
+                    <div class="gpu-name">Detecting GPU...</div>
+                    <div class="gpu-vram">PyTorch CUDA setup checking</div>
+                </div>
+            </div>
+        </header>
+
+        <main class="grid-layout">
+            <!-- Left Panel: Controls and Settings -->
+            <section class="control-panel glass-card">
+                <h2><i data-lucide="sliders"></i> Transcription Settings</h2>
+                
+                <form id="transcribe-form">
+                    <!-- File Input Toggle -->
+                    <div class="input-toggle-container">
+                        <button type="button" id="toggle-upload" class="toggle-btn active" onclick="switchInputMethod('upload')">
+                            <i data-lucide="upload"></i> Upload Video
+                        </button>
+                        <button type="button" id="toggle-local" class="toggle-btn" onclick="switchInputMethod('local')">
+                            <i data-lucide="folder-open"></i> Local File Path
+                        </button>
+                    </div>
+
+                    <!-- Upload File Box -->
+                    <div id="upload-method" class="input-group active">
+                        <div class="drag-drop-zone" id="drop-zone">
+                            <input type="file" id="file-input" name="file" accept="video/*,audio/*" style="display: none;">
+                            <i data-lucide="video" class="upload-icon"></i>
+                            <p class="primary-text">Drag & drop video/audio here</p>
+                            <p class="secondary-text">or <span class="highlight">browse your files</span></p>
+                            <div id="selected-file-info" class="selected-file-info hidden">
+                                <i data-lucide="file-video" class="file-icon"></i>
+                                <span class="file-name">filename.mp4</span>
+                                <span class="file-size">(0 MB)</span>
+                                <button type="button" class="remove-file-btn" onclick="removeSelectedFile(event)">
+                                    <i data-lucide="x"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Local Path Input -->
+                    <div id="local-method" class="input-group">
+                        <label for="local-path-input">Absolute File Path on Disk</label>
+                        <div class="input-with-icon">
+                            <i data-lucide="hard-drive"></i>
+                            <input type="text" id="local-path-input" name="local_path" placeholder="e.g. C:\Users\Videos\interview.mp4">
+                        </div>
+                        <p class="input-help">Use this for huge video files to avoid browser upload lag.</p>
+                    </div>
+
+                    <!-- Whisper Model Selection -->
+                    <div class="settings-grid">
+                        <div class="field">
+                            <label for="model-select">Whisper Model</label>
+                            <select id="model-select" name="model_name">
+                                <option value="tiny">Tiny (39M params, ~1GB VRAM, Fastest)</option>
+                                <option value="base" selected>Base (74M params, ~1.5GB VRAM, Fast)</option>
+                                <option value="small">Small (244M params, ~2.0GB VRAM, Balanced)</option>
+                                <option value="medium">Medium (769M params, ~5.0GB VRAM, High Quality)</option>
+                                <option value="large">Large (1550M params, ~10GB VRAM, Best - 3050 may OOM)</option>
+                            </select>
+                            <p class="note">RTX 3050 has 6GB VRAM. We recommend <strong>Base</strong> or <strong>Small</strong>.</p>
+                        </div>
+
+                        <div class="field">
+                            <label for="language-select">Language</label>
+                            <select id="language-select" name="language">
+                                <option value="auto">Auto-Detect Language</option>
+                                <option value="en">English</option>
+                                <option value="es">Spanish</option>
+                                <option value="fr">French</option>
+                                <option value="de">German</option>
+                                <option value="it">Italian</option>
+                                <option value="pt">Portuguese</option>
+                                <option value="ja">Japanese</option>
+                                <option value="zh">Chinese</option>
+                                <option value="ru">Russian</option>
+                                <option value="hi">Hindi</option>
+                                <option value="ar">Arabic</option>
+                            </select>
+                        </div>
+
+                        <div class="field full-width">
+                            <label for="task-select">Task Type</label>
+                            <select id="task-select" name="task_type">
+                                <option value="transcribe" selected>Transcribe (Generate text in original language)</option>
+                                <option value="translate">Translate (Translate to English automatically)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Submit Button -->
+                    <button type="submit" id="submit-btn" class="action-btn">
+                        <i data-lucide="play"></i> Start GPU Transcription
+                    </button>
+                </form>
+            </section>
+
+            <!-- Right Panel: Output, Logs & Player -->
+            <section class="output-panel glass-card">
+                <!-- Idle State -->
+                <div id="state-idle" class="panel-state active">
+                    <div class="state-content">
+                        <i data-lucide="cpu" class="state-icon pulse"></i>
+                        <h3>Ready to Transcribe</h3>
+                        <p>Configure settings and click "Start GPU Transcription" to begin processing your media on CUDA.</p>
+                    </div>
+                </div>
+
+                <!-- Processing State -->
+                <div id="state-processing" class="panel-state">
+                    <div class="state-content">
+                        <div class="gpu-processing-spinner">
+                            <div class="double-bounce1"></div>
+                            <div class="double-bounce2"></div>
+                        </div>
+                        <h3>GPU is Transcribing...</h3>
+                        <p id="processing-filename" class="accent-text">filename.mp4</p>
+
+                        <!-- Progress Bar -->
+                        <div id="progress-container" class="progress-container hidden">
+                            <div class="progress-info">
+                                <div class="progress-stats">
+                                    <span id="progress-percent">0%</span>
+                                    <span id="progress-eta" class="eta-text">Estimating...</span>
+                                </div>
+                            </div>
+                            <div class="progress-bar-track">
+                                <div id="progress-bar-fill" class="progress-bar-fill" style="width: 0%"></div>
+                                <div class="progress-bar-glow"></div>
+                            </div>
+                            <div class="progress-detail-row">
+                                <span id="progress-elapsed">Elapsed: 0s</span>
+                                <span id="progress-duration">Duration: --</span>
+                            </div>
+                        </div>
+
+                        
+                        <div class="terminal-container">
+                            <div class="terminal-header">
+                                <span class="dot red"></span>
+                                <span class="dot yellow"></span>
+                                <span class="dot green"></span>
+                                <span class="title">CUDA Execution Logs</span>
+                            </div>
+                            <div id="terminal-logs" class="terminal-body">
+                                <!-- Logs will appear here -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Finished State -->
+                <div id="state-finished" class="panel-state">
+                    <div class="finished-layout">
+                        <div class="finished-header">
+                            <div class="status-msg">
+                                <i data-lucide="check-circle" class="success-icon"></i>
+                                <div>
+                                    <h3>Transcription Complete!</h3>
+                                    <p id="finished-filename">filename.mp4</p>
+                                </div>
+                            </div>
+                            <!-- Reset Button -->
+                            <button onclick="resetApp()" class="reset-btn"><i data-lucide="rotate-ccw"></i> Transcribe Another</button>
+                        </div>
+
+                        <!-- Video Player Section (Dynamic) -->
+                        <div id="video-player-container" class="video-player-container hidden">
+                            <video id="player" controls>
+                                Your browser does not support the video tag.
+                            </video>
+                        </div>
+                        <div id="video-controls-container" class="video-controls-container hidden">
+                            <span class="controls-label"><i data-lucide="gauge"></i> Playback Speed:</span>
+                            <div class="speed-btns">
+                                <button type="button" class="speed-btn active" data-speed="1">1.0x</button>
+                                <button type="button" class="speed-btn" data-speed="1.5">1.5x</button>
+                                <button type="button" class="speed-btn" data-speed="2">2.0x</button>
+                            </div>
+                        </div>
+
+                        <!-- Result Tabs -->
+                        <div class="tabs-container">
+                            <div class="tabs-header">
+                                <button class="tab-btn active" onclick="switchTab('interactive')">Interactive Subtitles</button>
+                                <button class="tab-btn" onclick="switchTab('plain-text')">Plain Text</button>
+                                <button class="tab-btn" onclick="switchTab('downloads')">Downloads</button>
+                            </div>
+                            
+                            <div class="tabs-content">
+                                <!-- Interactive Subtitles -->
+                                <div id="tab-interactive" class="tab-pane active">
+                                    <div class="subtitle-search">
+                                        <i data-lucide="search"></i>
+                                        <input type="text" id="sub-search" placeholder="Search transcript..." oninput="filterSubtitles(this.value)">
+                                    </div>
+                                    <div id="subtitles-list" class="subtitles-list">
+                                        <!-- Interactive subtitle segments -->
+                                    </div>
+                                </div>
+
+                                <!-- Plain Text -->
+                                <div id="tab-plain-text" class="tab-pane">
+                                    <div class="plain-text-actions">
+                                        <button onclick="copyToClipboard()" class="icon-btn"><i data-lucide="copy"></i> Copy Text</button>
+                                    </div>
+                                    <textarea id="full-transcript-text" readonly></textarea>
+                                </div>
+
+                                <!-- Downloads -->
+                                <div id="tab-downloads" class="tab-pane">
+                                    <p class="download-title">Export transcription in various formats:</p>
+                                    <div class="downloads-grid">
+                                        <a id="download-srt" href="#" class="download-card" download>
+                                            <div class="format-badge srt">SRT</div>
+                                            <div class="download-info">
+                                                <span class="title">SubRip Subtitle File</span>
+                                                <span class="desc">Standard format for video players (VLC, YouTube, Premiere)</span>
+                                            </div>
+                                            <i data-lucide="download"></i>
+                                        </a>
+                                        
+                                        <a id="download-vtt" href="#" class="download-card" download>
+                                            <div class="format-badge vtt">VTT</div>
+                                            <div class="download-info">
+                                                <span class="title">WebGL Video Text Track</span>
+                                                <span class="desc">Designed for web browser video players and HTML5</span>
+                                            </div>
+                                            <i data-lucide="download"></i>
+                                        </a>
+
+                                        <a id="download-txt" href="#" class="download-card" download>
+                                            <div class="format-badge txt">TXT</div>
+                                            <div class="download-info">
+                                                <span class="title">Plain Text</span>
+                                                <span class="desc">Raw paragraphs without timestamp data</span>
+                                            </div>
+                                            <i data-lucide="download"></i>
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Initialize Lucide icons -->
+    <script>
+        lucide.createIcons();
+    </script>
+    <script src="app.js"></script>
+</body>
+</html>
